@@ -175,6 +175,7 @@ docker compose --profile "*" config --format json | jq -r '.services | to_entrie
 
 Rangez les secrets par famille (mots de passe, adresses de connexion, tokens,
 clés S3, certificats) :
+R=
 
 | Famille | Fichiers | Lus par |
 |---|---|---|---|
@@ -218,6 +219,7 @@ Indice : cherchez son nom dans `services/init/init.py`.
 
 À partir des sections 3 et 4 et de la slide 13 : qu'est-ce qui devra avoir une
 valeur différente en dev et en prod ? Une ligne par élément.
+R=
 
 L'environnement (VELOCITE_ENV) : il est réglé sur local sur ma machine, il passera à production sur le vrai serveur.
 
@@ -236,7 +238,7 @@ R= Pourquoi le port de métriques Prometheus (9100/tcp) est-il présent sur plus
 
 ## 7. Ce que cet inventaire protège
 
-Une phrase, sans aucun terme technique, pour quelqu'un qui ne fait pas
+R= Une phrase, sans aucun terme technique, pour quelqu'un qui ne fait pas
 d'informatique.
 
 R= Cet inventaire évite les fuites d'informations confidentielles et garantit que le service fonctionnera de manière fiable, sécurisée et sans interruption pour les usagers lors de sa mise en service.
