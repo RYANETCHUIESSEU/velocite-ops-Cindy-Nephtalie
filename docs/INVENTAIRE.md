@@ -23,6 +23,7 @@ $c = docker compose --profile "*" config --format json | ConvertFrom-Json
 
 Combien de services ? Lesquels tournent en continu, lesquels s'exécutent une
 fois et s'arrêtent (des jobs) ?
+ R- Il y a 11 services, 7 en cours d'execution et 2 Jobs
 
 ```
 docker compose --profile "*" config --services
@@ -43,7 +44,7 @@ docker compose ps --format "table {{.Service}}\t{{.Ports}}"
 
 Question : `batch` et `verif` n'apparaissent pas dans `docker compose ps`.
 Pourquoi ?
-
+R- Parce qu'ils appartiennent à des profils Docker Compose qui ne sont pas activés par défaut.
 ## 2. Les dépendances
 
 Qui attend qui pour démarrer ?

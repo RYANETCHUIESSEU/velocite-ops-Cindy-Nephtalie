@@ -41,3 +41,17 @@ jobs:
         run: bash scripts/ci/outils.sh trivy
 
       # A FAIRE : construction, analyse, utilisateur.
+
+      - name: Construire l'image batch
+        run: docker build -t velocite/batch:1.0.0 app/services/batch
+
+      - name: Scanner les vulnérabilités avec Trivy
+        run: |
+          trivy image --scanners vuln --severity HIGH,CRITICAL \
+            --ignore-unfixed --exit-code 1 velocite/batch:1.0.0
+
+      - name: Vérifier l'utilisateur non-root
+        run: |
+          USER_ID=$(docker image inspect velocite/batch:1.0.0 --format '{{.Config.User}}')
+          echo "Utilisateur de l'image : $USER_ID"
+          test "$USER_ID" = "10001:10001"
