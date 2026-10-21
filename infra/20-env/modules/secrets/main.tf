@@ -144,6 +144,44 @@ resource "kubernetes_secret_v1" "redis" {
 #   jwt_secret et ingest_device_key (random_password.jetons)
 #   pseudo_key (random_id.hex32, au format hexadécimal)
 
+resource "kubernetes_secret_v1" "db" {
+  metadata {
+    name      = "velocite-db"
+    namespace = var.namespace
+  }
+
+  data = merge(
+    {
+      postgres_password = local.mdp["postgres_password"]
+      pg_svc_api        = local.mdp["pg_svc_api"]
+      pg_svc_ingest     = local.mdp["pg_svc_ingest"]
+      pg_svc_batch      = local.mdp["pg_svc_batch"]
+      pg_svc_seed       = local.mdp["pg_svc_seed"]
+    },
+    local.url_db
+  )
+}
+
+
+resource "kubernetes_secret_v1" "app" {
+  metadata {
+    name      = "velocite-app"
+    namespace = var.namespace
+  }
+
+  data = {
+    admin_password   = local.mdp["admin_password"]
+    service_password = local.mdp["service_password"]
+    datasci_password = local.mdp["datasci_password"]
+    analyst_password = local.mdp["analyst_password"]
+    support_password = local.mdp["support_password"]
+
+    jwt_secret        = random_password.jetons["jwt_secret"].result
+    ingest_device_key = random_password.jetons["ingest_device_key"].result
+    pseudo_key        = random_id.hex32["pseudo_key"].hex
+  }
+}
+
 resource "kubernetes_secret_v1" "garage" {
   metadata {
     name      = "velocite-garage"

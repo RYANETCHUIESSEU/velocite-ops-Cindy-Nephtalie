@@ -43,6 +43,23 @@ if (-not $SansImages) {
 #           si -Leger.
 # A FAIRE : l'environnement $Env (infra/20-env) : workspace, puis apply avec
 #           le bon fichier de variables.
+
+Invoke-Etape "Outils du cluster (infra/10-outils)" {
+    [string[]]$varsOutils = @()
+    if ($Leger) { $varsOutils = @("-var=leger=true") }
+
+    Invoke-Commande tofu "-chdir=$Racine/infra/10-outils" init -input=false
+    Invoke-Commande tofu "-chdir=$Racine/infra/10-outils" apply -input=false -auto-approve @varsOutils
+}
+
+Invoke-Etape "Environnement $Env (infra/20-env)" {
+    Invoke-Commande tofu "-chdir=$Racine/infra/20-env" init -input=false
+
+    Invoke-Commande tofu "-chdir=$Racine/infra/20-env" workspace select -or-create $Env
+
+    Invoke-Commande tofu "-chdir=$Racine/infra/20-env" apply -input=false -auto-approve "-var-file=envs/$Env.tfvars"
+}
+
 # A FAIRE : les applications (deploy/overlays/$Env) ; attendre que chaque
 #           service soit prêt et que le Job d'initialisation soit terminé.
 # A FAIRE : le bilan quotidien (workflows/).

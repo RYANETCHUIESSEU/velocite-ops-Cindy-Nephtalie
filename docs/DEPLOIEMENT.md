@@ -70,15 +70,395 @@ une erreur de kubeadm.
 
 ## 2. La phrase de passe du state
 
+Avant de déployer les outils partagés, définir une phrase de passe
+d'au moins 16 caractères dans PowerShell :
+
 ```powershell
 $env:TF_VAR_phrase_etat = Read-Host "Phrase du state"
 ```
 
+La phrase est saisie après l'exécution de la commande.
+
+Elle ne doit jamais être ajoutée au dépôt Git ni partagée.
+La variable d'environnement reste disponible dans la session
+PowerShell courante.
+
+En cas d'ouverture d'un nouveau terminal, il faut la définir
+à nouveau avant de travailler avec les couches qui l'utilisent.
+
+
+
 ## 3. Tout monter, en une commande
+
+Depuis la racine du dépôt, vérifier que Docker Desktop est démarré.
+
+Définir la phrase du state :
+
+```powershell
+$env:TF_VAR_phrase_etat = Read-Host "Phrase du state"
+```
+
+Lancer ensuite le script de déploiement :
+
+```powershell
+./scripts/up.ps1
+```
+
+Ce script est fourni dans le dépôt pour automatiser
+le démarrage de la plateforme.
+
+Son fonctionnement complet reste à vérifier lors des
+prochains ateliers.
+
+Pour contrôler le cluster :
+
+```powershell
+kubectl get nodes
+kubectl get pods -A
+```
+
+
 
 ## 4. Les étapes, une par une
 
-Pour chaque étape : la commande, ce qu'on doit voir, comment le vérifier.
+### Étape 1 — Démarrer Docker
+
+Vérifier que Docker Desktop est lancé.
+
+Depuis PowerShell :
+
+```powershell
+docker info
+```
+
+Docker doit répondre sans erreur.
+
+### Étape 2 — Installer les outils
+
+Depuis la racine du dépôt :
+
+```powershell
+./scripts/installer-outils.ps1
+```
+
+Vérifier les outils :
+
+```powershell
+kind version
+tofu version
+kubectl version --client
+argo version --short
+```
+
+### Étape 3 — Créer le cluster Kubernetes
+
+Se placer dans la couche 00 :
+
+```powershell
+cd ./infra/00-cluster
+```
+
+Initialiser et vérifier la configuration :
+
+```powershell
+tofu init
+tofu fmt
+tofu validate
+tofu plan
+```
+
+Résultat attendu lors du premier déploiement :
+
+```text
+Plan: 1 to add, 0 to change, 0 to destroy.
+```
+
+Créer le cluster :
+
+```powershell
+tofu apply
+```
+
+Confirmer en saisissant `yes`.
+
+Résultat obtenu :
+
+```text
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+```
+
+Vérifier les nodes :
+
+```powershell
+kubectl get nodes
+```
+
+Résultat obtenu :
+
+```text
+NAME                     STATUS   ROLES           VERSION
+velocite-control-plane   Ready    control-plane   v1.36.4
+velocite-worker          Ready    <none>          v1.36.4
+```
+
+Vérifier l'idempotence :
+
+```powershell
+tofu plan
+```
+
+Résultat obtenu :
+
+```text
+No changes. Your infrastructure matches the configuration.
+```
+
+Afficher les sorties :
+
+```powershell
+tofu output
+```
+
+Le contexte Kubernetes attendu est `kind-velocite`.
+
+### Étape 4 — Installer les outils partagés
+
+Définir la phrase du state dans la session PowerShell :
+
+```powershell
+$env:TF_VAR_phrase_etat = Read-Host "Phrase du state"
+```
+
+Depuis le dossier `infra/00-cluster`, accéder à la couche 10 :
+
+```powershell
+cd ../10-outils
+```
+
+Initialiser OpenTofu :
+
+```powershell
+tofu init
+```
+
+Vérifier la configuration et le plan :
+
+```powershell
+tofu validate
+tofu plan
+```
+
+Résultat obtenu lors du premier déploiement :
+
+```text
+Plan: 11 to add, 0 to change, 0 to destroy.
+```
+
+Déployer les outils :
+
+```powershell
+tofu apply
+```
+
+Confirmer en saisissant `yes`.
+
+Résultat obtenu :
+
+```text
+Apply complete! Resources: 11 added, 0 changed, 0 destroyed.
+```
+
+Les outils installés comprennent :
+
+- Argo Workflows : orchestration des workflows.
+- Prometheus : collecte des métriques.
+- Grafana : visualisation des métriques.
+- Loki : centralisation des logs.
+- Alloy : collecte des logs.
+- Metrics Server : métriques CPU et mémoire.
+
+### Étape 5 — Vérifier les pods Kubernetes
+
+Exécuter :
+
+```powershell
+kubectl get pods -A
+```
+
+Résultat constaté : tous les pods étaient en état
+`Running`, avec tous leurs conteneurs prêts et
+aucun redémarrage.
+
+Les namespaces `argo` et `observabilite` contiennent
+les outils partagés.
+
+### Étape 6 — Vérifier l'idempotence de la couche 10
+
+Depuis `infra/10-outils` :
+
+```powershell
+tofu plan
+```
+
+Résultat obtenu :
+
+```text
+No changes. Your infrastructure matches the configuration.
+```
+
+Les couches 00 et 10 sont désormais déployées et
+conformes aux fichiers OpenTofu.
+
+### Étape 7 — Déployer les environnements
+
+À compléter lors de l'atelier suivant avec
+la couche `infra/20-env`.
+
+R-La couche `infra/20-env` permet de créer un environnement Kubernetes isolé et sécurisé pour VéloCité.
+
+Elle utilise deux modules OpenTofu :
+
+- `espace` : création du namespace, ResourceQuota, LimitRange et NetworkPolicy.
+- `secrets` : génération des mots de passe, jetons, certificats TLS et Secrets Kubernetes.
+
+**1. Préparer le déploiement**
+
+Depuis la racine du dépôt :
+
+```powershell
+cd ./infra/20-env
+```
+
+Définir la phrase de chiffrement du state, en utilisant la même phrase que lors du déploiement de la couche 10 :
+
+```powershell
+$env:TF_VAR_phrase_etat = Read-Host "Phrase du state"
+```
+
+Initialiser et valider la configuration :
+
+```powershell
+tofu init
+tofu fmt -recursive
+tofu validate
+```
+
+Résultat attendu :
+
+```text
+Success! The configuration is valid.
+```
+
+**2. Sélectionner le workspace DEV**
+
+```powershell
+tofu workspace select -or-create dev
+```
+
+Le workspace permet de séparer les états des différents environnements.
+
+**3. Vérifier le plan de déploiement**
+
+```powershell
+tofu plan -var-file envs/dev.tfvars
+```
+
+Résultat obtenu lors du premier déploiement :
+
+```text
+Plan: 45 to add, 0 to change, 0 to destroy.
+```
+
+**4. Déployer les ressources**
+
+```powershell
+tofu apply -var-file envs/dev.tfvars
+```
+
+Confirmer en saisissant `yes`.
+
+Résultat obtenu :
+
+```text
+Apply complete! Resources: 45 added, 0 changed, 0 destroyed.
+```
+
+Le namespace créé est `velocite-dev`.
+
+**5. Vérifier le namespace et ses protections**
+
+```powershell
+kubectl get namespace velocite-dev --show-labels
+```
+
+Résultat constaté : le namespace est `Active` et possède les labels suivants :
+
+- `velocite.fr/env=dev`
+- `pod-security.kubernetes.io/enforce=restricted`
+- `pod-security.kubernetes.io/warn=restricted`
+
+Vérifier les quotas, les limites et les politiques réseau :
+
+```powershell
+kubectl -n velocite-dev get quota,limits,netpol
+```
+
+Ressources créées :
+
+- ResourceQuota `plafonds` : 2 CPU demandés, 4 Gi de mémoire limitée, 10 Gi de stockage demandé, 6 PVC et 30 pods maximum.
+- LimitRange `defauts` : valeurs CPU et mémoire par défaut pour les conteneurs.
+- NetworkPolicy `tout-refuser` : refus des communications entrantes et sortantes.
+- NetworkPolicy `autoriser-dns` : autorisation des requêtes DNS sortantes vers les pods DNS de `kube-system`, sur les ports TCP et UDP 53.
+
+L'application effective des NetworkPolicy dépend du plugin réseau du cluster.
+
+**6. Vérifier les Secrets Kubernetes**
+
+```powershell
+kubectl -n velocite-dev describe secret velocite-db
+kubectl -n velocite-dev describe secret velocite-app
+```
+
+Résultats obtenus :
+
+- `velocite-db` : 9 clés.
+- `velocite-app` : 8 clés.
+
+Les commandes `describe secret` permettent de contrôler les noms et tailles des clés sans afficher leurs valeurs.
+
+**7. Tester Pod Security Admission**
+
+Exécuter :
+
+```powershell
+kubectl -n velocite-dev run essai --image=mirror.gcr.io/library/busybox:1.37 --restart=Never -- sleep 5
+```
+
+Résultat obtenu :
+
+```text
+Error from server (Forbidden): pods "essai" is forbidden: violates PodSecurity "restricted:latest"
+```
+
+Le pod est refusé car il ne respecte pas les exigences de sécurité : interdiction de l'élévation des privilèges, suppression des capacités Linux supplémentaires, exécution sans root et profil seccomp obligatoire.
+
+Ce refus confirme que Pod Security Admission applique la politique `restricted`.
+
+**8. Vérifier l'idempotence**
+
+Depuis `infra/20-env` :
+
+```powershell
+tofu plan -var-file envs/dev.tfvars
+```
+
+Résultat obtenu :
+
+```text
+No changes. Your infrastructure matches the configuration.
+```
+
+L'environnement DEV est déployé et conforme à la configuration OpenTofu.
 
 ## 5. Accéder à la plateforme
 
