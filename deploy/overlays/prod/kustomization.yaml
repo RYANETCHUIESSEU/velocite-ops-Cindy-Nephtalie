@@ -9,8 +9,8 @@ resources:
   - pdb.yaml
 
 images:
-  - name: velocite/api
-    newTag: 2.1.0
+   - name: velocite/api
+     newTag: 2.2.0
 
 replicas:
   - name: nginx

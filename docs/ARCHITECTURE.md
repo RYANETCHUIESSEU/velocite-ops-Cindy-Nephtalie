@@ -80,28 +80,81 @@ poste([Poste]) -- 8443 --> nginx
 
 ## Les layers d'infrastructure
 
-| Layer | Dossier | Ce qu'il crée | Fréquence |
-|---|---|---|---|
-| | | | |
-| socle | infra/k8s/socle | Les namespaces de base et les regles reseau globales | Une seule fois a l'installation |
-| stockage | infra/k8s/stockage | Les volumes persistants (disques pour postgres et garage) | Tres rarement |
-| secrets | infra/k8s/secrets | La connexion au coffre de secrets et les certificats TLS | Quand on change ou tourne une cle |
-| appli | infra/k8s/appli | Les deployments de l'api, d'ingest et de nginx | Souvent, a chaque mise a jour de code |
-| jobs | infra/k8s/jobs | Le peuplement seed et le batch planifié | Selon le cron ou au deploiement |
+| Layer | Dossier | Rôle |
+|---|---|---|
+| Cluster | `infra/00-cluster` | Création et configuration du cluster Kubernetes local kind |
+| Environnements | `infra/20-env` | Configuration des namespaces DEV et PROD avec OpenTofu |
+| Sécurité et secrets | `infra/20-env/modules` | Gestion des quotas, restrictions de sécurité, politiques réseau, secrets et certificats |
+| Socle applicatif | `deploy/base` | Manifestes Kubernetes communs aux deux environnements |
+| DEV | `deploy/overlays/dev` | Configuration de développement : API 2.2.0, NodePort 30443 |
+| PROD | `deploy/overlays/prod` | Configuration de production : API 2.2.0, NodePort 30444, HPA et PDB |
 ## Les deux environnements
 
-| | dev | prod |
+```mermaid
+flowchart TB
+    PC["Poste Windows"]
+
+    subgraph KIND["Cluster Kubernetes local - kind"]
+        direction LR
+
+        subgraph DEV["Namespace velocite-dev"]
+            ND["Nginx<br/>HTTPS : 8443"]
+            AD["API 2.2.0<br/>1 réplica"]
+            ID["Ingest<br/>1 réplica"]
+            DD[("PostgreSQL / Redis / Garage")]
+
+            ND --> AD
+            AD --> DD
+            ID --> DD
+        end
+
+        subgraph PROD["Namespace velocite-prod"]
+            NP["Nginx<br/>HTTPS : 9443<br/>2 réplicas"]
+            AP["API 2.2.0<br/>HPA : 2 à 4 réplicas"]
+            IP["Ingest<br/>2 réplicas"]
+            DP[("PostgreSQL / Redis / Garage")]
+
+            NP --> AP
+            AP --> DP
+            IP --> DP
+        end
+    end
+
+    PC -->|"localhost:8443"| ND
+    PC -->|"localhost:9443"| NP
+
+    HPA["HPA<br/>CPU cible : 70 %"] -.-> AP
+    PDB["3 PDB<br/>minAvailable : 1"] -.-> PROD
+```
+
+| Paramètre | DEV | PROD |
 |---|---|---|
-| | | |
-| Hebergement | Mon PC en local avec Docker Compose | Un vrai cluster Kubernetes managé dans le cloud |
-| Secrets | Generés sur mon disque avec un script | Injectés depuis un coffre-fort cloud securisé (Vault) |
-| Certificats | Faux certificats auto-signés pour le TP | Vrais certificats reconnus (Let's Encrypt) |
-| Stockage | Garage qui tourne dans un conteneur | Stockage managé cloud (type AWS S3 ou Azure Blob) |
-| Droits BDD | Compte postgres par defaut avec tous les droits | Un utilisateur specifique par service avec acces limités |
-| Logs | Mode verbeux DEBUG pour tester | Mode restreint INFO pour eviter de saturer |
+| Infrastructure | Cluster Kubernetes local kind | Même cluster Kubernetes local kind |
+| Namespace | `velocite-dev` | `velocite-prod` |
+| OpenTofu | Workspace `dev` | Workspace `prod` |
+| Kustomize | `deploy/overlays/dev` | `deploy/overlays/prod` |
+| Accès HTTPS | `localhost:8443` | `localhost:9443` |
+| NodePort | `30443` | `30444` |
+| Version API | `2.2.0` | `2.2.0` |
+| API | 1 réplica | HPA : 2 à 4 réplicas |
+| Ingest / Nginx | 1 réplica chacun | 2 réplicas chacun |
+| Disponibilité | Sans PDB spécifique | 3 PDB, `minAvailable: 1` |
 
 ## Ce qui garde la plateforme durcie
+Les environnements DEV et PROD conservent les mesures de sécurité mises en place lors des ateliers précédents :
 
+- **Pod Security `restricted`** : restrictions sur les privilèges des pods.
+- **Conteneurs non-root** : exécution sans utilisateur administrateur.
+- **NetworkPolicies** : refus des communications par défaut et autorisation uniquement des flux nécessaires, notamment le DNS.
+- **Secrets Kubernetes** : secrets distincts par environnement, créés par OpenTofu et montés dans les conteneurs.
+- **TLS** : accès HTTPS via Nginx et refus de TLS 1.1.
+- **Authentification et habilitations** : JWT et contrôle des accès selon les rôles.
+- **ResourceQuota et LimitRange** : encadrement de la consommation des ressources.
+- **Déploiement déclaratif** : OpenTofu et Kustomize comme sources de configuration.
+
+Lors du passage de l'API 2.1.0 à 2.2.0, l'absence de la variable obligatoire `TRIPS_CACHE_TTL` a provoqué un `CrashLoopBackOff` en DEV. La correction a été réalisée dans les manifests Kustomize, puis validée en DEV avant son déploiement en PROD.
+
+Les tests `smoke.ps1` ont réussi sur les deux environnements (12 contrôles chacun). Les commandes `kubectl diff -k` n'ont révélé aucune différence.
 ## La supervision
 
 ## Les choix et ce qu'on a écarté
