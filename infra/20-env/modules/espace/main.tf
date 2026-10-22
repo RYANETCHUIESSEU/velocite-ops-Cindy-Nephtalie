@@ -19,26 +19,25 @@ variable "quota" {
   })
 }
 
-
 resource "kubernetes_namespace_v1" "ns" {
   metadata {
     name = var.namespace
-
     labels = {
-      "velocite.fr/env"                    = var.env
-      "pod-security.kubernetes.io/enforce" = "restricted"
-      "pod-security.kubernetes.io/warn"    = "restricted"
+      "velocite.fr/env" = var.env
+      # Pod Security Admission : le niveau "restricted" refuse tout pod qui
+      # tournerait en root, garderait des capacités ou monterait l'hôte.
+      "pod-security.kubernetes.io/enforce"         = "restricted"
+      "pod-security.kubernetes.io/enforce-version" = "latest"
+      "pod-security.kubernetes.io/warn"            = "restricted"
     }
   }
 }
-
 
 resource "kubernetes_resource_quota_v1" "plafonds" {
   metadata {
     name      = "plafonds"
     namespace = kubernetes_namespace_v1.ns.metadata[0].name
   }
-
   spec {
     hard = {
       "requests.cpu"           = var.quota.cpu_demande
@@ -50,22 +49,20 @@ resource "kubernetes_resource_quota_v1" "plafonds" {
   }
 }
 
-
+# Valeurs par défaut pour un conteneur qui n'a rien déclaré : avec un quota,
+# un pod sans requests/limits serait refusé.
 resource "kubernetes_limit_range_v1" "defauts" {
   metadata {
     name      = "defauts"
     namespace = kubernetes_namespace_v1.ns.metadata[0].name
   }
-
   spec {
     limit {
       type = "Container"
-
       default = {
         cpu    = "500m"
         memory = "256Mi"
       }
-
       default_request = {
         cpu    = "50m"
         memory = "64Mi"
@@ -74,52 +71,38 @@ resource "kubernetes_limit_range_v1" "defauts" {
   }
 }
 
-
 resource "kubernetes_network_policy_v1" "tout_refuser" {
   metadata {
     name      = "tout-refuser"
     namespace = kubernetes_namespace_v1.ns.metadata[0].name
   }
-
   spec {
     pod_selector {}
-
     policy_types = ["Ingress", "Egress"]
   }
 }
-
 
 resource "kubernetes_network_policy_v1" "dns" {
   metadata {
     name      = "autoriser-dns"
     namespace = kubernetes_namespace_v1.ns.metadata[0].name
   }
-
   spec {
     pod_selector {}
-
     policy_types = ["Egress"]
-
     egress {
       to {
         namespace_selector {
-          match_labels = {
-            "kubernetes.io/metadata.name" = "kube-system"
-          }
+          match_labels = { "kubernetes.io/metadata.name" = "kube-system" }
         }
-
         pod_selector {
-          match_labels = {
-            "k8s-app" = "kube-dns"
-          }
+          match_labels = { "k8s-app" = "kube-dns" }
         }
       }
-
       ports {
         port     = "53"
         protocol = "UDP"
       }
-
       ports {
         port     = "53"
         protocol = "TCP"
@@ -127,25 +110,6 @@ resource "kubernetes_network_policy_v1" "dns" {
     }
   }
 }
-
-
-# A FAIRE (atelier 4) : les garde-fous du namespace.
-#
-#   kubernetes_resource_quota_v1 "plafonds"
-#     requests.cpu, limits.memory, requests.storage, persistentvolumeclaims
-#     et pods, lus dans var.quota.
-#
-#   kubernetes_limit_range_v1 "defauts"
-#     demande et limite par défaut d'un conteneur qui n'en déclare pas.
-#     Question à se poser : pourquoi un quota rend-il cet objet nécessaire ?
-#
-#   kubernetes_network_policy_v1 "tout_refuser"
-#     tous les pods, en entrée ET en sortie, aucun flux.
-#
-#   kubernetes_network_policy_v1 "dns"
-#     tous les pods, en sortie seulement, vers les pods k8s-app=kube-dns du
-#     namespace kube-system, port 53 en UDP et en TCP. Sans elle, plus aucun
-#     nom de service ne se résout.
 
 output "namespace" {
   value = kubernetes_namespace_v1.ns.metadata[0].name

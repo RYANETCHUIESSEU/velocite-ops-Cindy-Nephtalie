@@ -9,6 +9,10 @@
 #   initialisation -> garage, postgres
 #   batch (Argo) -> postgres, garage, Pushgateway, API Kubernetes
 #   Prometheus (namespace observabilite) -> métriques 9100
+#
+# Pas de "egress: []" ni de "ingress: []" : policyTypes suffit à tout
+# refuser dans ce sens, et le serveur normalise la liste vide, si bien
+# que chaque kubectl apply verrait une modification.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -63,235 +67,151 @@ spec:
         - podSelector: {matchLabels: {app.kubernetes.io/name: garage}}
       ports:
         - {port: 3900, protocol: TCP}
-# A FAIRE (atelier 5) : une NetworkPolicy par service, sur le modèle des
-# deux ci-dessus, pour chaque flux du schéma en tête de fichier :
-#   ingest, loadgen, postgres, redis, garage, initialisation, batch.
-# Méthode : pour chaque service, qui a le droit d'entrer (ingress), et vers
-# qui a-t-il le droit de sortir (egress) ? Un service qu'aucun autre service
-# n'appelle (le loadgen) garde une seule entrée : Prometheus, namespace
-# observabilite, port 9100 ; sans elle, ses métriques disparaissent et
-# l'alerte de l'atelier 8 n'a plus rien à mesurer. Une base n'appelle personne : ne déclarez
-# aucun bloc egress, policyTypes suffit à tout refuser. Une liste vide
-# (egress: []) ferait voir une modification à chaque kubectl apply.
-# Les pods du bilan (batch) ont un cas particulier : en plus de postgres et
-# garage, ils sortent vers la Pushgateway (namespace observabilite, pods
-# app.kubernetes.io/name=prometheus-pushgateway, port 9091) et vers l'API
-# Kubernetes (ports 443 et 6443), dont le conteneur d'Argo a besoin.
-
 ---
-# Flux autorisés pour le service d'ingestion
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: ingest
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: ingest
+    matchLabels: {app.kubernetes.io/name: ingest}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: nginx
+        - podSelector: {matchLabels: {app.kubernetes.io/name: nginx}}
       ports:
         - {port: 8081, protocol: TCP}
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: observabilite
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observabilite}}
       ports:
         - {port: 9100, protocol: TCP}
   egress:
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: postgres
+        - podSelector: {matchLabels: {app.kubernetes.io/name: postgres}}
       ports:
         - {port: 5432, protocol: TCP}
-
-
 ---
-# Flux autorisés pour le générateur de charge
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: loadgen
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: loadgen
+    matchLabels: {app.kubernetes.io/name: loadgen}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: observabilite
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observabilite}}
       ports:
         - {port: 9100, protocol: TCP}
   egress:
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: nginx
+        - podSelector: {matchLabels: {app.kubernetes.io/name: nginx}}
       ports:
         - {port: 8443, protocol: TCP}
-
-
 ---
-# Flux autorisés vers PostgreSQL
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: postgres
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: postgres
+    matchLabels: {app.kubernetes.io/name: postgres}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: api
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingest
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: initialisation
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: batch
+        - podSelector: {matchLabels: {app.kubernetes.io/name: api}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: ingest}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: batch}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: initialisation}}
       ports:
         - {port: 5432, protocol: TCP}
-
-
 ---
-# Flux autorisés vers Redis
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: redis
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: redis
+    matchLabels: {app.kubernetes.io/name: redis}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: api
+        - podSelector: {matchLabels: {app.kubernetes.io/name: api}}
       ports:
         - {port: 6379, protocol: TCP}
-
-
 ---
-# Flux autorisés vers le stockage objet Garage
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: garage
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: garage
+    matchLabels: {app.kubernetes.io/name: garage}
   policyTypes: [Ingress, Egress]
   ingress:
-    # Accès S3 depuis API, initialisation et batch
     - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: api
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: initialisation
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: batch
+        - podSelector: {matchLabels: {app.kubernetes.io/name: api}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: batch}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: initialisation}}
       ports:
         - {port: 3900, protocol: TCP}
-
-    # Accès administration réservé à l'initialisation
+    # L'API d'administration (clés, buckets) : l'initialisation seulement.
     - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: initialisation
+        - podSelector: {matchLabels: {app.kubernetes.io/name: initialisation}}
       ports:
         - {port: 3903, protocol: TCP}
-
-
 ---
-# Flux autorisés pour les tâches d'initialisation
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: initialisation
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: initialisation
-  policyTypes: [Ingress, Egress]
+    matchLabels: {app.kubernetes.io/name: initialisation}
+  policyTypes: [Egress]
   egress:
-    # Accès au stockage S3 et à son interface d'administration
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: garage
+        - podSelector: {matchLabels: {app.kubernetes.io/name: garage}}
       ports:
         - {port: 3900, protocol: TCP}
         - {port: 3903, protocol: TCP}
-
-    # Accès à PostgreSQL pour l'initialisation des données
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: postgres
+        - podSelector: {matchLabels: {app.kubernetes.io/name: postgres}}
       ports:
         - {port: 5432, protocol: TCP}
-
-
 ---
-# Flux autorisés pour les traitements batch (Argo)
+# Les pods du bilan quotidien (Argo Workflows). Leur conteneur "wait" écrit
+# le résultat de chaque étape dans l'API Kubernetes : il faut sortir vers
+# elle. Son adresse dépend du cluster (sur kind, le noeud de contrôle, port
+# 6443, derrière le Service kubernetes sur 443) : on ouvre ces deux ports,
+# hors du cluster des pods.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: batch
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/name: batch
+    matchLabels: {app.kubernetes.io/name: batch}
   policyTypes: [Ingress, Egress]
   egress:
-    # Accès à PostgreSQL
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: postgres
+        - podSelector: {matchLabels: {app.kubernetes.io/name: postgres}}
       ports:
         - {port: 5432, protocol: TCP}
-
-    # Accès au stockage S3 Garage
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: garage
+        - podSelector: {matchLabels: {app.kubernetes.io/name: garage}}
       ports:
         - {port: 3900, protocol: TCP}
-
-    # Publication des métriques dans Prometheus Pushgateway
     - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: observabilite
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: prometheus-pushgateway
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observabilite}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: prometheus-pushgateway}}
       ports:
         - {port: 9091, protocol: TCP}
-
-    # Accès à l'API Kubernetes pour Argo
-    - ports:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.244.0.0/16]
+      ports:
         - {port: 443, protocol: TCP}
         - {port: 6443, protocol: TCP}

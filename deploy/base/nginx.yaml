@@ -1,5 +1,6 @@
-
-# Atelier 5 - Frontal Nginx VéloCité
+# Le frontal TLS : seul point d'entrée. Le Service est en ClusterIP dans la
+# base ; chaque overlay l'expose sur son port de noeud (30443 en dev, 30444
+# en prod), que kind publie sur le poste (infra/00-cluster).
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,7 +9,6 @@ spec:
   selector:
     app.kubernetes.io/name: nginx
   ports:
-    - {name: http, port: 8080, targetPort: http}
     - {name: https, port: 8443, targetPort: https}
 ---
 apiVersion: apps/v1
@@ -32,7 +32,6 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
         runAsUser: 101
@@ -41,7 +40,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: nginx
-          image: velocite/nginx:2.0.0
+          image: velocite/nginx
           imagePullPolicy: IfNotPresent
           ports:
             - {name: http, containerPort: 8080}
@@ -50,18 +49,12 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
-          startupProbe:
-            httpGet: {path: /healthz, port: http}
-            periodSeconds: 2
-            failureThreshold: 30
           readinessProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 5
-            failureThreshold: 2
           livenessProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 10
-            failureThreshold: 3
           lifecycle:
             preStop:
               sleep: {seconds: 5}
@@ -72,8 +65,9 @@ spec:
             - {name: tls, mountPath: /etc/nginx/tls, readOnly: true}
             - {name: tmp, mountPath: /tmp}
       volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
         - name: tls
           secret:
             secretName: velocite-tls-nginx
-        - name: tmp
-          emptyDir: {sizeLimit: 64Mi}
+            defaultMode: 0440
