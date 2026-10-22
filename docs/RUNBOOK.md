@@ -105,3 +105,80 @@ Pour PROD, remplacer `dev` par `prod` dans les commandes et exécuter `.\scripts
 
 <a id="reprise-du-bilan"></a>
 ## Reprise du bilan quotidien
+### 1. Ce qu'on voit
+
+Le bilan quotidien VéloCité échoue ou ne se termine pas correctement.
+
+Une des étapes du workflow (`extract`, `check`, `aggregate` ou `publish`) peut être en échec. Le workflow peut également dépasser sa durée maximale de 30 minutes.
+
+### 2. Vérifier
+
+Lister les dernières exécutions :
+
+```powershell
+argo -n velocite-dev list
+```
+
+Consulter le détail de la dernière exécution :
+
+```powershell
+argo -n velocite-dev get '@latest'
+```
+
+Examiner les logs :
+
+```powershell
+argo -n velocite-dev logs '@latest'
+```
+
+Vérifier la planification quotidienne :
+
+```powershell
+argo -n velocite-dev cron get bilan-quotidien
+```
+
+Résultat attendu : les étapes `extract`, `check`, `aggregate` et `publish` sont terminées avec succès et le workflow affiche `Succeeded`.
+
+En cas d'échec temporaire avec le code de sortie `75`, vérifier les tentatives automatiques de relance.
+
+### 3. Agir
+
+Identifier d'abord la cause de l'échec à partir des logs et corriger le problème avant toute nouvelle exécution.
+
+Le WorkflowTemplate prévoit jusqu'à trois relances sur le code de sortie `75`, avec un délai progressif entre les tentatives.
+
+Après correction, relancer manuellement le bilan pour la date concernée :
+
+```powershell
+argo -n velocite-dev submit --from workflowtemplate/bilan-quotidien -p date=2026-03-12 --watch
+```
+
+Remplacer `2026-03-12` par la date du bilan à reprendre.
+
+Ne pas modifier directement les ressources Kubernetes : conserver les fichiers YAML du dépôt Git comme source de vérité.
+
+### 4. Confirmer
+
+Vérifier que le workflow s'est terminé correctement :
+
+```powershell
+argo -n velocite-dev get '@latest'
+```
+
+Résultat attendu : statut `Succeeded`, avec les quatre étapes du DAG réussies et l'étape de sortie `signaler` exécutée.
+
+Vérifier ensuite l'absence de doublons dans les données :
+
+```powershell
+.\scripts\compter-bilan.ps1
+```
+
+Pour la date de test `2026-03-12`, le résultat attendu est de 33 lignes, même après plusieurs exécutions.
+
+Enfin, vérifier que le CronWorkflow est toujours actif :
+
+```powershell
+argo -n velocite-dev cron list
+```
+
+Résultat attendu : `bilan-quotidien` est présent, avec `SUSPENDED` à `false` et une planification quotidienne à 2 h 30, heure de Paris.

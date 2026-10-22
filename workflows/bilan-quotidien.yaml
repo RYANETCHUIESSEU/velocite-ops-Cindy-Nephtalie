@@ -1,21 +1,21 @@
-# ---------------------------------------------------------------------------
+﻿# ---------------------------------------------------------------------------
 # Le bilan quotidien des trajets, en Argo Workflows.
 #
 #   extract -> check -> aggregate -> publish        puis, toujours : signaler
 #
-# Chaque étape est un pod de l'image velocite/batch. Le cron de la v1 lançait
-# les quatre commandes à la suite et ne savait rien de leurs échecs.
+# Chaque Ã©tape est un pod de l'image velocite/batch. Le cron de la v1 lanÃ§ait
+# les quatre commandes Ã  la suite et ne savait rien de leurs Ã©checs.
 #
-# A FAIRE (atelier 7) : faire décider ce fichier, et non plus un humain :
-#   1. l'ordre des étapes, et l'arrêt au premier échec (template "bilan") ;
+# A FAIRE (atelier 7) : faire dÃ©cider ce fichier, et non plus un humain :
+#   1. l'ordre des Ã©tapes, et l'arrÃªt au premier Ã©chec (template "bilan") ;
 #   2. la relance automatique, seulement quand elle a un sens : lisez les
-#      codes de sortie en tête de app/services/batch/batch.py ;
-#   3. jamais deux bilans en même temps dans un namespace ;
-#   4. l'issue publiée pour la supervision, succès comme échec (le template
-#      "signaler" existe déjà : il reste à le déclencher toujours) ;
-#   5. une durée maximale.
+#      codes de sortie en tÃªte de app/services/batch/batch.py ;
+#   3. jamais deux bilans en mÃªme temps dans un namespace ;
+#   4. l'issue publiÃ©e pour la supervision, succÃ¨s comme Ã©chec (le template
+#      "signaler" existe dÃ©jÃ  : il reste Ã  le dÃ©clencher toujours) ;
+#   5. une durÃ©e maximale.
 #
-# Lancer à la main, pour une date donnée :
+# Lancer Ã  la main, pour une date donnÃ©e :
 #   argo -n velocite-dev submit --from workflowtemplate/bilan-quotidien -p date=2026-03-12 --watch
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
@@ -24,11 +24,17 @@ metadata:
   name: bilan-quotidien
 spec:
   entrypoint: bilan
+  onExit: signaler
+  activeDeadlineSeconds: 1800
   serviceAccountName: bilan
+
+  synchronization:
+    mutexes:
+      - name: bilan-quotidien
   # Le jeton Kubernetes ne va qu'aux conteneurs d'Argo (init, wait), pas au
   # code du batch, qui n'en a pas l'usage. Sans cela, Kubernetes le
-  # monterait dans /run/secrets/kubernetes.io, à l'intérieur du volume des
-  # secrets, en lecture seule : le conteneur ne démarrerait pas.
+  # monterait dans /run/secrets/kubernetes.io, Ã  l'intÃ©rieur du volume des
+  # secrets, en lecture seule : le conteneur ne dÃ©marrerait pas.
   automountServiceAccountToken: false
   executor:
     serviceAccountName: bilan
@@ -36,15 +42,15 @@ spec:
   arguments:
     parameters:
       - name: date
-        value: ""            # vide : la veille, calculée par le job (UTC)
-        description: "Jour à traiter, AAAA-MM-JJ"
+        value: ""            # vide : la veille, calculÃ©e par le job (UTC)
+        description: "Jour Ã  traiter, AAAA-MM-JJ"
 
-  # L'étiquette qui donne aux pods leurs droits réseau (deploy/base/reseau.yaml).
+  # L'Ã©tiquette qui donne aux pods leurs droits rÃ©seau (deploy/base/reseau.yaml).
   podMetadata:
     labels:
       app.kubernetes.io/name: batch
 
-  # Les pods réussis disparaissent ; ceux en échec restent pour l'enquête.
+  # Les pods rÃ©ussis disparaissent ; ceux en Ã©chec restent pour l'enquÃªte.
   podGC:
     strategy: OnPodSuccess
   ttlStrategy:
@@ -85,27 +91,57 @@ spec:
 
   templates:
     - name: bilan
-      # A FAIRE : un DAG de quatre tâches (extract, check, aggregate,
-      # publish), chacune appelant le template `etape` avec son paramètre
-      # "commande", chacune dépendant de la précédente.
-      steps:
-        - - name: extract
+      dag:
+        tasks:
+          - name: extract
             template: etape
             arguments:
-              parameters: [{name: commande, value: extract}]
+              parameters:
+                - name: commande
+                  value: extract
 
-    # Une étape du job.
+          - name: check
+            dependencies: [extract]
+            template: etape
+            arguments:
+              parameters:
+                - name: commande
+                  value: check
+
+          - name: aggregate
+            dependencies: [check]
+            template: etape
+            arguments:
+              parameters:
+                - name: commande
+                  value: aggregate
+
+          - name: publish
+            dependencies: [aggregate]
+            template: etape
+            arguments:
+              parameters:
+                - name: commande
+                  value: publish
+
+    # Une Ã©tape du job.
     - name: etape
       inputs:
         parameters:
           - name: commande
-      # A FAIRE : la stratégie de relance (retryStrategy). Combien d'essais,
-      # à quel rythme, et surtout pour quels codes de sortie.
+      retryStrategy:
+        limit: "3"
+        retryPolicy: OnFailure
+        expression: "asInt(lastRetry.exitCode) == 75"
+        backoff:
+          duration: "30s"
+          factor: 2
+          maxDuration: "120s"
       container:
         image: velocite/batch:1.0.0
         imagePullPolicy: IfNotPresent
-        # La commande est explicite : l'exécuteur d'Argo ne sait pas lire le
-        # point d'entrée d'une image chargée dans kind sans registre.
+        # La commande est explicite : l'exÃ©cuteur d'Argo ne sait pas lire le
+        # point d'entrÃ©e d'une image chargÃ©e dans kind sans registre.
         command: [python, /app/batch.py]
         args: ["{{inputs.parameters.commande}}", "--date", "{{workflow.parameters.date}}"]
         env:
@@ -128,8 +164,8 @@ spec:
           - {name: secrets, mountPath: /run/secrets, readOnly: true}
           - {name: tmp, mountPath: /tmp}
 
-    # Exécuté à la fin, quoi qu'il arrive : dépose l'issue du bilan dans la
-    # Pushgateway, où les alertes BilanEchoue et BilanEnRetard la lisent.
+    # ExÃ©cutÃ© Ã  la fin, quoi qu'il arrive : dÃ©pose l'issue du bilan dans la
+    # Pushgateway, oÃ¹ les alertes BilanEchoue et BilanEnRetard la lisent.
     - name: signaler
       container:
         image: velocite/batch:1.0.0
