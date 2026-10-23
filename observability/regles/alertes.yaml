@@ -1,20 +1,20 @@
-﻿# RÃ¨gles d'alerte de VÃ©loCitÃ©.
+﻿# Règles d'alerte de VéloCité.
 #
 # Quatre alertes sont fournies : deux pour le service, deux pour le bilan. Chaque alerte porte :
 #   severity      critique (on agit maintenant) ou avertissement (on regarde
-#                 dans la journÃ©e)
+#                 dans la journée)
 #   summary       ce qui se passe, en une ligne
 #   description   ce qu'on regarde en premier
-#   runbook       la section de docs/RUNBOOK.md Ã  suivre
+#   runbook       la section de docs/RUNBOOK.md à suivre
 #
 # A FAIRE (atelier 8) : au moins deux alertes de plus.
 #   1. Une alerte sur objectif de service (SLO) : 99 % des appels du client
-#      tÃ©moin (mÃ©trique velocite_client_requests_total, port 9100 du
-#      loadgen) rÃ©ussissent. Une erreur est un code 5xx ou "erreur".
+#      témoin (métrique velocite_client_requests_total, port 9100 du
+#      loadgen) réussissent. Une erreur est un code 5xx ou "erreur".
 #   2. Une alerte qui rend visible la salve d'extraction du compte data
-#      science (mÃ©trique velocite_rows_exported_total{role="datascientist"}).
-# Chaque alerte ajoutÃ©e a son test dans observability/tests/.
-# VÃ©rifier : promtool check rules observability/regles/alertes.yaml
+#      science (métrique velocite_rows_exported_total{role="datascientist"}).
+# Chaque alerte ajoutée a son test dans observability/tests/.
+# Vérifier : promtool check rules observability/regles/alertes.yaml
 
 groups:
   - name: velocite-service
@@ -25,22 +25,22 @@ groups:
         labels:
           severity: critique
         annotations:
-          summary: "{{ $labels.deployment }} n'a plus aucun pod prÃªt dans {{ $labels.namespace }}"
+          summary: "{{ $labels.deployment }} n'a plus aucun pod prêt dans {{ $labels.namespace }}"
           description: "kubectl -n {{ $labels.namespace }} get pods ; kubectl -n {{ $labels.namespace }} describe deploy/{{ $labels.deployment }}"
           runbook: docs/RUNBOOK.md#service-indisponible
 
-      # Fournie : la mise Ã  jour qui n'avance plus (l'incident de l'atelier 6).
+      # Fournie : la mise à jour qui n'avance plus (l'incident de l'atelier 6).
       - alert: MiseAJourBloquee
         expr: kube_deployment_status_condition{namespace=~"velocite-.*", condition="Progressing", status="false"} == 1
         for: 1m
         labels:
           severity: critique
         annotations:
-          summary: "La mise Ã  jour de {{ $labels.deployment }} n'avance plus dans {{ $labels.namespace }}"
-          description: "Les nouveaux pods ne deviennent pas prÃªts. Les anciens servent toujours. Lire les logs du nouveau pod, puis dÃ©cider : corriger ou revenir en arriÃ¨re."
+          summary: "La mise à jour de {{ $labels.deployment }} n'avance plus dans {{ $labels.namespace }}"
+          description: "Les nouveaux pods ne deviennent pas prêts. Les anciens servent toujours. Lire les logs du nouveau pod, puis décider : corriger ou revenir en arrière."
           runbook: docs/RUNBOOK.md#retour-arriere
 
-            # Objectif de service : au moins 99 % des appels rÃ©ussissent.
+            # Objectif de service : au moins 99 % des appels réussissent.
       - alert: VelociteSLOTauxErreur
         expr: |
           (
@@ -52,21 +52,44 @@ groups:
         labels:
           severity: critique
         annotations:
-          summary: "Le taux d'erreur du client tÃ©moin dÃ©passe 1 %"
-          description: "VÃ©rifier les rÃ©ponses 5xx et erreur du loadgen, puis contrÃ´ler les pods et les logs de l'API."
+          summary: "Le taux d'erreur du client témoin dépasse 1 %"
+          description: "Vérifier les réponses 5xx et erreur du loadgen, puis contrôler les pods et les logs de l'API."
           runbook: docs/RUNBOOK.md#slo-client-temoin
 
-            # DÃ©tection d'une salve d'extraction par le compte Data Scientist.
+            # Atelier 9 : consommation trop rapide du budget d'erreur SLO.
+      - alert: BudgetErreurConsommeVite
+        expr: |
+          (
+            velocite:echecs_client:ratio_rate1h > 14.4 * 0.01
+          )
+          and
+          (
+            velocite:echecs_client:ratio_rate5m > 14.4 * 0.01
+          )
+        labels:
+          severity: critique
+        annotations:
+          summary: >-
+            {{ $labels.namespace }} : le budget d'erreur de
+            {{ $labels.route }} part 14,4 fois trop vite
+          description: >-
+            Plus de 14,4 % d'échecs sur l'heure écoulée et sur les 5
+            dernières minutes. Le tableau de bord VéloCité, panneau
+            disponibilité ; puis kubectl -n {{ $labels.namespace }}
+            get pods.
+          runbook: docs/RUNBOOK.md#budget-erreur
+
+            # Détection d'une salve d'extraction par le compte Data Scientist.
       - alert: ExtractionDataScientist
         expr: increase(velocite_rows_exported_total{role="datascientist"}[5m]) > 1000
         for: 1m
         labels:
           severity: avertissement
         annotations:
-          summary: "Extraction importante de donnÃ©es par le compte Data Scientist"
-          description: "VÃ©rifier le volume de lignes exportÃ©es par le rÃ´le datascientist et consulter les logs de l'API."
+          summary: "Extraction importante de données par le compte Data Scientist"
+          description: "Vérifier le volume de lignes exportées par le rôle datascientist et consulter les logs de l'API."
           runbook: docs/RUNBOOK.md#extraction-datascientist
-  # Fournies : elles lisent l'issue que l'Ã©tape signaler du bilan dÃ©pose dans
+  # Fournies : elles lisent l'issue que l'étape signaler du bilan dépose dans
   # la Pushgateway (workflows/bilan-quotidien.yaml).
   - name: velocite-bilan
     rules:
@@ -75,8 +98,8 @@ groups:
         labels:
           severity: critique
         annotations:
-          summary: "Le dernier bilan quotidien de {{ $labels.env }} a Ã©chouÃ©"
-          description: "argo -n velocite-{{ $labels.env }} list ; puis argo logs du workflow en Ã©chec. Code 2 : donnÃ©e invalide, ne pas relancer Ã  l'aveugle."
+          summary: "Le dernier bilan quotidien de {{ $labels.env }} a échoué"
+          description: "argo -n velocite-{{ $labels.env }} list ; puis argo logs du workflow en échec. Code 2 : donnée invalide, ne pas relancer à l'aveugle."
           runbook: docs/RUNBOOK.md#reprise-du-bilan
 
       - alert: BilanEnRetard
@@ -84,6 +107,6 @@ groups:
         labels:
           severity: avertissement
         annotations:
-          summary: "Aucun bilan rÃ©ussi depuis plus de 26 h dans {{ $labels.env }}"
+          summary: "Aucun bilan réussi depuis plus de 26 h dans {{ $labels.env }}"
           description: "Le CronWorkflow est-il suspendu ? argo -n velocite-{{ $labels.env }} cron list"
           runbook: docs/RUNBOOK.md#reprise-du-bilan

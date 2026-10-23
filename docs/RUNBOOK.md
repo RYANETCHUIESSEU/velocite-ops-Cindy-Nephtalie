@@ -350,3 +350,57 @@ Vérifier dans Prometheus que le volume d'extraction est revenu sous le seuil d�
 Confirmer que l'alerte `ExtractionDataScientist` est revenue à l'état `inactive`.
 
 Consigner la cause identifiée et les actions réalisées.
+
+## Budget d'erreur SLO
+
+<a id="budget-erreur"></a>
+
+### Symptômes
+
+L'alerte `BudgetErreurConsommeVite` se déclenche lorsque le taux d'échec du client témoin dépasse 14,4 % simultanément sur deux fenêtres : 5 minutes et 1 heure.
+
+Le SLO de disponibilité est fixé à 99 %, ce qui correspond à un budget d'erreur de 1 %.
+
+### Vérifications
+
+1. Consulter Prometheus, dans l'onglet **Alerts**, pour identifier les routes et les environnements concernés.
+2. Examiner les métriques `velocite:echecs_client:ratio_rate5m` et `velocite:echecs_client:ratio_rate1h`.
+3. Vérifier les pods et les déploiements Kubernetes :
+
+```powershell
+kubectl -n velocite-dev get pods
+kubectl -n velocite-dev get deployments
+kubectl -n velocite-dev describe deployment/api
+kubectl -n velocite-dev logs deployment/api --tail=100
+```
+
+### Actions correctives
+
+Si l'API a été arrêtée volontairement pendant le test, restaurer une réplique :
+
+```powershell
+kubectl -n velocite-dev scale deployment/api --replicas=1
+kubectl -n velocite-dev rollout status deployment/api
+kubectl -n velocite-dev get deployment api
+```
+
+Pour un incident réel, identifier la cause avant de choisir l'action corrective.
+
+### Vérification du rétablissement
+
+- Le déploiement `api` doit afficher `1/1 READY`.
+- Les requêtes du client témoin doivent recommencer à réussir.
+- L'alerte `BudgetErreurConsommeVite` doit revenir à l'état `Inactive`.
+
+### Compte rendu de la simulation — 23 octobre 2026
+
+- **Environnement :** `velocite-dev`.
+- **Incident simulé :** arrêt de l'API avec `replicas=0`.
+- **Début :** 10:57:31.
+- **Détection :** alerte `BudgetErreurConsommeVite` observée en état `Firing`. Heure exacte non relevée.
+- **Restauration :** vers 11:26, avec `replicas=1`.
+- **Durée approximative de la panne :** 28 min 29 s.
+- **Résultat :** API restaurée à `1/1`, puis alerte revenue à `Inactive`.
+- **Temps de détection et de résolution :** non calculables précisément, faute d'horodatage des transitions.
+
+**Conclusion :** la supervision a détecté la consommation excessive du budget d'erreur et l'alerte s'est résolue après le rétablissement du service.
