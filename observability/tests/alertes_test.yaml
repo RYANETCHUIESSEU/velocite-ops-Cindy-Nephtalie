@@ -77,3 +77,44 @@ tests:
               summary: "La mise à jour de api n'avance plus dans velocite-prod"
               description: "Les nouveaux pods ne deviennent pas prêts. Les anciens servent toujours. Lire les logs du nouveau pod, puis décider : corriger ou revenir en arrière."
               runbook: docs/RUNBOOK.md#retour-arriere
+
+  - name: SLO client temoin
+    interval: 1m
+    input_series:
+      - series: 'velocite_client_requests_total{route="/api/trips",code="200"}'
+        values: '0+100x12'
+      - series: 'velocite_client_requests_total{route="/api/trips",code="500"}'
+        values: '0+0x3 0+5x9'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: VelociteSLOTauxErreur
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: VelociteSLOTauxErreur
+        exp_alerts:
+          - exp_labels:
+              severity: critique
+            exp_annotations:
+              summary: "Le taux d'erreur du client témoin dépasse 1 %"
+              description: "Vérifier les réponses 5xx et erreur du loadgen, puis contrôler les pods et les logs de l'API."
+              runbook: docs/RUNBOOK.md#slo-client-temoin
+
+  - name: Extraction importante Data Scientist
+    interval: 1m
+    input_series:
+      - series: 'velocite_rows_exported_total{role="datascientist"}'
+        values: '0+0x3 0+300x8'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ExtractionDataScientist
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ExtractionDataScientist
+        exp_alerts:
+          - exp_labels:
+              severity: avertissement
+              role: datascientist
+            exp_annotations:
+              summary: "Extraction importante de données par le compte Data Scientist"
+              description: "Vérifier le volume de lignes exportées par le rôle datascientist et consulter les logs de l'API."
+              runbook: docs/RUNBOOK.md#extraction-datascientist

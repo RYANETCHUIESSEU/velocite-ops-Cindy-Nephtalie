@@ -156,7 +156,19 @@ Lors du passage de l'API 2.1.0 à 2.2.0, l'absence de la variable obligatoire `T
 
 Les tests `smoke.ps1` ont réussi sur les deux environnements (12 contrôles chacun). Les commandes `kubectl diff -k` n'ont révélé aucune différence.
 ## La supervision
+La supervision de VéloCité est déployée dans le namespace Kubernetes `observabilite` à l'aide d'OpenTofu, depuis la couche `infra/10-outils`.
 
+**Prometheus** collecte les métriques des services applicatifs, du client témoin (loadgen), des ressources Kubernetes et du bilan quotidien. Il évalue les règles d'alerte définies dans `observability/regles/alertes.yaml`.
+
+**Alertmanager** centralise les alertes déclenchées. **Grafana** permet de visualiser les métriques à travers le tableau de bord `observability/dashboards/velocite.json`, notamment la disponibilité du client témoin par route, avec un objectif SLO de 99 %.
+
+**Loki et Alloy** assurent la collecte et la consultation des logs lorsque le profil de déploiement les active.
+
+Les alertes couvrent l'indisponibilité des services, les mises à jour bloquées, les échecs ou retards du bilan quotidien, le dépassement du taux d'erreur du client témoin et les extractions importantes du rôle Data Scientist.
+
+Les règles Prometheus et les tableaux de bord Grafana sont versionnés dans Git. Leur déploiement est géré par OpenTofu afin de conserver une configuration reproductible.
+
+Les procédures de diagnostic et de résolution sont documentées dans `docs/RUNBOOK.md`.
 ## Les choix et ce qu'on a écarté
 
 | Choix | Écarté | Pourquoi |

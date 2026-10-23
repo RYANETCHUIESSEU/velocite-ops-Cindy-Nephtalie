@@ -19,7 +19,69 @@ porte une ancre explicite, sans accent, que GitHub ne modifie pas.
 
 <a id="service-indisponible"></a>
 ## Service indisponible
+### 1. Ce qu'on voit
 
+L'alerte `VelociteSansReplicaPret` se déclenche lorsqu'un déploiement surveillé (`api`, `ingest` ou `nginx`) ne possède plus aucun réplica disponible pendant au moins 2 minutes.
+
+Le service concerné peut devenir inaccessible et les requêtes des utilisateurs peuvent échouer.
+
+### 2. Vérifier
+
+Identifier les pods et leur état :
+
+```powershell
+kubectl -n velocite-dev get pods
+```
+
+Vérifier les déploiements :
+
+```powershell
+kubectl -n velocite-dev get deployments
+```
+
+Examiner le déploiement concerné, par exemple l'API :
+
+```powershell
+kubectl -n velocite-dev describe deployment api
+```
+
+Consulter les logs :
+
+```powershell
+kubectl -n velocite-dev logs deploy/api --tail=100
+```
+
+Dans Prometheus, consulter l'alerte `VelociteSansReplicaPret` pour identifier le namespace et le déploiement concernés.
+
+### 3. Agir
+
+Identifier la cause de l'indisponibilité : erreur applicative, configuration incorrecte, manque de ressources ou problème de démarrage.
+
+Corriger la configuration ou le code dans le dépôt Git, puis redéployer en suivant la procédure prévue pour l'environnement.
+
+Si l'incident fait suite à une mise à jour, consulter la section **Retour arrière** du RUNBOOK.
+
+Ne pas modifier directement les ressources Kubernetes de manière permanente : conserver les manifestes versionnés comme source de vérité.
+
+### 4. Confirmer
+
+Vérifier que les pods sont de nouveau prêts :
+
+```powershell
+kubectl -n velocite-dev get pods
+```
+
+Vérifier que le déploiement est disponible :
+
+```powershell
+kubectl -n velocite-dev rollout status deployment/api
+```
+
+Dans Prometheus, confirmer que l'alerte `VelociteSansReplicaPret` est revenue à l'état `inactive`.
+
+Dans Grafana, vérifier que le panneau **Pods prêts** affiche à nouveau les réplicas attendus.
+
+Pour PROD, remplacer `velocite-dev` par `velocite-prod` dans les commandes.
 ---
 
 <a id="retour-arriere"></a>
@@ -182,3 +244,109 @@ argo -n velocite-dev cron list
 ```
 
 Résultat attendu : `bilan-quotidien` est présent, avec `SUSPENDED` à `false` et une planification quotidienne à 2 h 30, heure de Paris.
+
+---
+
+<a id="slo-client-temoin"></a>
+## SLO du client témoin
+
+### 1. Ce qu'on voit
+
+L'alerte `VelociteSLOTauxErreur` se déclenche lorsque le taux d'erreur du client témoin dépasse 1 % pendant 5 minutes.
+
+L'objectif de disponibilité est de **99 % de requêtes réussies**. Les réponses HTTP `5xx` et les requêtes dont le code est `erreur` sont considérées comme des échecs.
+
+### 2. Vérifier
+
+Contrôler les pods de l'environnement :
+
+```powershell
+kubectl -n velocite-dev get pods
+```
+
+Vérifier les déploiements :
+
+```powershell
+kubectl -n velocite-dev get deployments
+```
+
+Consulter les logs de l'API :
+
+```powershell
+kubectl -n velocite-dev logs deploy/api --tail=100
+```
+
+Dans Grafana, ouvrir le tableau de bord **VéloCité - exploitation** et consulter le panneau **Disponibilité du client témoin par route**.
+
+Identifier les routes dont la disponibilité est inférieure à 99 %.
+
+### 3. Agir
+
+Identifier la cause des erreurs : pod indisponible, problème applicatif, mauvaise configuration ou échec de connexion.
+
+Corriger le problème dans les fichiers du dépôt Git, puis appliquer la procédure de déploiement prévue pour l'environnement concerné.
+
+En cas de problème lié à une nouvelle version, utiliser la procédure de retour arrière du RUNBOOK.
+
+### 4. Confirmer
+
+Vérifier que les pods sont prêts :
+
+```powershell
+kubectl -n velocite-dev get pods
+```
+
+Dans Grafana, confirmer que la disponibilité revient à au moins 99 % sur les routes concernées.
+
+Dans Prometheus, vérifier que l'alerte `VelociteSLOTauxErreur` est revenue à l'état `inactive`.
+
+---
+
+<a id="extraction-datascientist"></a>
+## Extraction importante de données par le Data Scientist
+
+### 1. Ce qu'on voit
+
+L'alerte `ExtractionDataScientist` se déclenche lorsque le rôle `datascientist` exporte plus de **1 000 lignes en 5 minutes**, avec une condition maintenue pendant 1 minute.
+
+Cette alerte permet de détecter un volume d'extraction inhabituellement élevé. Elle ne signifie pas automatiquement qu'une opération malveillante a eu lieu.
+
+### 2. Vérifier
+
+Contrôler les pods de l'API :
+
+```powershell
+kubectl -n velocite-dev get pods
+```
+
+Consulter les derniers logs de l'API :
+
+```powershell
+kubectl -n velocite-dev logs deploy/api --tail=100
+```
+
+Dans Prometheus, examiner la métrique :
+
+```promql
+increase(velocite_rows_exported_total{role="datascientist"}[5m])
+```
+
+Vérifier si l'extraction correspond à une opération attendue et autorisée.
+
+### 3. Agir
+
+Si l'extraction est légitime, documenter son contexte et vérifier que le seuil d'alerte est adapté aux usages normaux.
+
+Si l'extraction est inattendue, examiner les accès et les opérations associées au rôle `datascientist`.
+
+En cas de suspicion d'accès non autorisé, prévenir le responsable concerné et appliquer les procédures de sécurité de l'organisation.
+
+Ne pas supprimer les données ni interrompre les services sans avoir évalué les conséquences.
+
+### 4. Confirmer
+
+Vérifier dans Prometheus que le volume d'extraction est revenu sous le seuil défini.
+
+Confirmer que l'alerte `ExtractionDataScientist` est revenue à l'état `inactive`.
+
+Consigner la cause identifiée et les actions réalisées.

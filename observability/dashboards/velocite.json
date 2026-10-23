@@ -188,6 +188,60 @@
           "placement": "bottom"
         }
       }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Disponibilité du client témoin par route",
+      "description": "Pourcentage de requêtes réussies par route sur 5 minutes. Objectif SLO : 99 %.",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 * (1 - (sum by (route) (rate(velocite_client_requests_total{code=~\"5..|erreur\"}[5m])) or on (route) (0 * sum by (route) (rate(velocite_client_requests_total[5m])))) / clamp_min(sum by (route) (rate(velocite_client_requests_total[5m])), 0.001))",
+          "legendFormat": "{{route}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
     }
   ],
   "description": "Tableau de départ. A FAIRE (atelier 8) : au moins un panneau, la disponibilité vue par le client témoin, par route ; le taux d'erreur si le temps le permet."
