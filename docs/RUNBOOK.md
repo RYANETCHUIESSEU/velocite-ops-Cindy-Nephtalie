@@ -19,6 +19,7 @@ porte une ancre explicite, sans accent, que GitHub ne modifie pas.
 
 <a id="service-indisponible"></a>
 ## Service indisponible
+
 ### 1. Ce qu'on voit
 
 L'alerte `VelociteSansReplicaPret` se déclenche lorsqu'un déploiement surveillé (`api`, `ingest` ou `nginx`) ne possède plus aucun réplica disponible pendant au moins 2 minutes.
@@ -82,10 +83,12 @@ Dans Prometheus, confirmer que l'alerte `VelociteSansReplicaPret` est revenue à
 Dans Grafana, vérifier que le panneau **Pods prêts** affiche à nouveau les réplicas attendus.
 
 Pour PROD, remplacer `velocite-dev` par `velocite-prod` dans les commandes.
+
 ---
 
 <a id="retour-arriere"></a>
 ## Retour arrière (une mise à jour qui casse)
+
 ### 1. Ce qu'on voit
 
 Lors du déploiement de l'API VéloCité 2.2.0 en DEV, le nouveau pod reste en `CrashLoopBackOff` et le déploiement dépasse son délai (`ProgressDeadlineExceeded`).
@@ -163,10 +166,12 @@ $LASTEXITCODE
 Résultat attendu : tous les tests réussissent et `kubectl diff` retourne `0`.
 
 Pour PROD, remplacer `dev` par `prod` dans les commandes et exécuter `.\scripts\smoke.ps1 -Env prod`.
+
 ---
 
 <a id="reprise-du-bilan"></a>
 ## Reprise du bilan quotidien
+
 ### 1. Ce qu'on voit
 
 Le bilan quotidien VéloCité échoue ou ne se termine pas correctement.
@@ -351,9 +356,10 @@ Confirmer que l'alerte `ExtractionDataScientist` est revenue à l'état `inactiv
 
 Consigner la cause identifiée et les actions réalisées.
 
-## Budget d'erreur SLO
+---
 
 <a id="budget-erreur"></a>
+## Budget d'erreur SLO
 
 ### Symptômes
 
@@ -404,3 +410,105 @@ Pour un incident réel, identifier la cause avant de choisir l'action corrective
 - **Temps de détection et de résolution :** non calculables précisément, faute d'horodatage des transitions.
 
 **Conclusion :** la supervision a détecté la consommation excessive du budget d'erreur et l'alerte s'est résolue après le rétablissement du service.
+
+---
+
+<a id="restauration"></a>
+## Restauration des données — Atelier 10
+
+### 1. Ce qu'on voit
+
+La base PostgreSQL a perdu ses données à la suite de la suppression du StatefulSet `postgres` et de son PVC. Il faut recréer la base et restaurer les données depuis une sauvegarde SQL.
+
+### 2. Vérifier
+
+Vérifier l'état du pod PostgreSQL :
+
+```powershell
+kubectl -n velocite-dev get pods
+```
+
+Attendre que PostgreSQL soit prêt :
+
+```powershell
+kubectl -n velocite-dev rollout status statefulset/postgres --timeout=300s
+```
+
+Après la recréation de la base, vérifier que les données du jour sont absentes :
+
+```powershell
+.\scripts\donnees-du-jour.ps1 -Verifier
+```
+
+### 3. Agir
+
+Créer les données de référence :
+
+```powershell
+.\scripts\donnees-du-jour.ps1
+```
+
+Vérifier les données :
+
+```powershell
+.\scripts\donnees-du-jour.ps1 -Verifier
+```
+
+Créer la sauvegarde :
+
+```powershell
+.\scripts\sauvegarder.ps1 -Env dev
+```
+
+Noter le nom du fichier SQL créé dans `sauvegardes/`.
+
+Simuler la panne et confirmer lorsque le script le demande :
+
+```powershell
+.\scripts\panne.ps1
+```
+
+Recréer les ressources de DEV :
+
+```powershell
+kubectl apply -k .\deploy\overlays\dev
+kubectl -n velocite-dev rollout status statefulset/postgres --timeout=300s
+```
+
+Vérifier que les données sont absentes avant la restauration :
+
+```powershell
+.\scripts\donnees-du-jour.ps1 -Verifier
+```
+
+Restaurer la sauvegarde créée précédemment. Exemple avec le fichier utilisé pendant le test :
+
+```powershell
+.\scripts\restaurer.ps1 -Env dev -Fichier "sauvegardes/velocite-dev-20261023-151621.sql"
+```
+
+### 4. Confirmer
+
+Vérifier les données restaurées :
+
+```powershell
+.\scripts\donnees-du-jour.ps1 -Verifier
+```
+
+Résultat attendu :
+
+- Client : `Côté Livraisons (Mérignac)`
+- Trajets : `250`
+- Empreinte : `9b7904d63be2`
+
+Lors du test du 23 octobre 2026, le temps de restauration seule (RTO) était de **1,37 seconde**. Le temps total, incluant la recréation de la base, n'a pas été mesuré précisément.
+
+Avec une sauvegarde quotidienne, le RPO théorique peut atteindre **24 heures** : les données créées depuis la dernière sauvegarde risquent d'être perdues.
+
+Lancer la validation finale de l'atelier :
+
+```powershell
+.\scripts\verifier.ps1 -Atelier 10
+```
+
+Résultat attendu : tous les contrôles de l'atelier réussissent.

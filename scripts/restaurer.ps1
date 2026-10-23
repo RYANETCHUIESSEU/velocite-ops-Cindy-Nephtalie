@@ -40,20 +40,26 @@ try {
     }
 } finally { Pop-Location }
 
-# A FAIRE (atelier 10) : chronométrez ce qui suit, avec
-# [System.Diagnostics.Stopwatch]::StartNew() (le modèle : Invoke-Etape,
-# dans scripts/commun.ps1), puis :
-#   1. Attendre que la base soit prête :
-#        kubectl -n $ns rollout status statefulset/postgres --timeout=300s
-#   2. kubectl cp $Fichier "$ns/postgres-0:/tmp/restauration.sql", lancé
-#      depuis la racine du dépôt.
-#   3. Dans le pod, psql rejoue le fichier : utilisateur postgres, base
-#      velocite, -v ON_ERROR_STOP=1 (arrêt à la première erreur),
-#      -f /tmp/restauration.sql, le mot de passe comme dans sauvegarder.ps1.
-#   4. Effacer /tmp/restauration.sql dans le pod.
-# Puis afficher la durée : c'est votre RTO mesuré.
-# Ne passez jamais le fichier par un pipe PowerShell (Get-Content ... |) :
-# Windows PowerShell 5.1 y abîmerait les accents. Toujours kubectl cp.
 
-$aFaire = "A FAIRE (atelier 10) : ce script ne restaure encore rien."
-Write-Host "$aFaire ($Fichier)" -ForegroundColor Yellow
+
+$chronometre = [System.Diagnostics.Stopwatch]::StartNew()
+
+Invoke-Commande kubectl -n $ns rollout status statefulset/postgres --timeout=300s
+
+Push-Location $Racine
+try {
+    Invoke-Commande kubectl cp $Fichier "$ns/postgres-0:/tmp/restauration.sql"
+}
+finally {
+    Pop-Location
+}
+
+$restore = 'PGPASSWORD=$(cat /run/secrets/postgres_password) psql -U postgres -d velocite -v ON_ERROR_STOP=1 -f /tmp/restauration.sql'
+
+Invoke-Commande kubectl -n $ns exec statefulset/postgres '--' sh -c $restore
+
+Invoke-Commande kubectl -n $ns exec statefulset/postgres '--' rm -f /tmp/restauration.sql
+
+$chronometre.Stop()
+Write-Host "Restauration terminée : $Fichier" -ForegroundColor Green
+Write-Host ("Durée de restauration (RTO) : {0:N2} secondes" -f $chronometre.Elapsed.TotalSeconds)
