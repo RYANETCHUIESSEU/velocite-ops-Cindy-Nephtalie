@@ -92,29 +92,59 @@ En cas d'ouverture d'un nouveau terminal, il faut la définir
 
 Depuis la racine du dépôt, vérifier que Docker Desktop est démarré.
 
-Définir la phrase du state :
+Définir la phrase de chiffrement du state :
 
 ```powershell
 $env:TF_VAR_phrase_etat = Read-Host "Phrase du state"
 ```
 
-Lancer ensuite le script de déploiement :
+Déployer la plateforme DEV :
 
 ```powershell
-./scripts/up.ps1
+./scripts/up.ps1 -Env dev
 ```
 
-Ce script est fourni dans le dépôt pour automatiser
-le démarrage de la plateforme.
+Le script automatise les étapes suivantes :
 
-Son fonctionnement complet reste à vérifier lors des
-prochains ateliers.
+1. Création du cluster Kubernetes avec Kind et OpenTofu.
+2. Construction et chargement des images Docker.
+3. Installation des outils partagés : Prometheus, Grafana, Loki, Alloy, Argo Workflows et Metrics Server.
+4. Création et sécurisation de l'environnement DEV.
+5. Déploiement des applications avec Kustomize.
+6. Installation du workflow de bilan quotidien.
+7. Exécution des tests de fumée en mode strict.
 
-Pour contrôler le cluster :
+Le résultat attendu est la réussite de toutes les étapes, suivie du relevé des durées et du message :
+
+```text
+Tous les contrôles sont passés.
+```
+
+Vérifier la disponibilité du cluster :
 
 ```powershell
 kubectl get nodes
 kubectl get pods -A
+```
+
+### Vérifier l'idempotence
+
+Sur le cluster déjà déployé, relancer :
+
+```powershell
+./scripts/up.ps1 -Env dev -SansImages -Controle
+```
+
+Le paramètre `-SansImages` évite de reconstruire et de recharger les images déjà présentes dans le cluster.
+
+Le paramètre `-Controle` vérifie les trois couches OpenTofu avec `tofu plan -detailed-exitcode`, puis les manifestes Kubernetes avec `kubectl diff -k`.
+
+Résultat attendu : aucun changement à appliquer et un code de sortie 0 pour chaque contrôle.
+
+### Déployer l'environnement PROD
+
+```powershell
+./scripts/up.ps1 -Env prod
 ```
 
 
@@ -545,6 +575,46 @@ $LASTEXITCODE
 Résultat obtenu : `0`, ce qui signifie qu'aucune différence n'a été détectée entre les manifestes et les ressources déployées.
 ## 6. Tout détruire
 
+Attention : cette opération supprime le cluster Kubernetes, les environnements DEV et PROD ainsi que leurs volumes persistants locaux.
+
+Avant le démontage, sauvegarder les bases PostgreSQL si les environnements existent :
+
+```powershell
+./scripts/sauvegarder.ps1 -Env dev
+./scripts/sauvegarder.ps1 -Env prod
+```
+
+Vérifier que les fichiers SQL sont présents dans le dossier `sauvegardes/`. Ces sauvegardes couvrent PostgreSQL et non l'ensemble des données persistantes de la plateforme.
+
+Depuis la racine du dépôt, définir la phrase du state si nécessaire :
+
+```powershell
+$env:TF_VAR_phrase_etat = Read-Host "Phrase du state"
+```
+
+Détruire l'infrastructure en une commande :
+
+```powershell
+./scripts/down.ps1
+```
+
+Confirmer la destruction en saisissant `oui`.
+
+Le script détruit le cluster Kind avec OpenTofu et nettoie les états locaux des couches dépendantes.
+
+Vérifier la destruction :
+
+```powershell
+kind get clusters
+```
+
+Le cluster `velocite` ne doit plus apparaître.
+
+Pour reconstruire la plateforme :
+
+```powershell
+./scripts/up.ps1 -Env dev
+```
 ## 7. Quand ça bloque
 
 | Symptôme | Cause probable | Que faire |
