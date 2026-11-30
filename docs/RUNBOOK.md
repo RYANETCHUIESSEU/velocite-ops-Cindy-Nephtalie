@@ -452,4 +452,8 @@ Le RTO mesuré est celui de la restauration seule. Le temps de recréation de la
 Limites
 RPO : avec une sauvegarde quotidienne, il peut atteindre 24 heures : les données écrites depuis la dernière sauvegarde sont perdues.
 Les sauvegardes sont stockées sur le poste de l'opérateur, pas sur un support distant. Si le poste est perdu, elles le sont aussi.
+<<<<<<< HEAD
 Le dossier sauvegardes/ ne doit pas être versionné dans Git : il contient un export complet de la base.
+=======
+Le dossier sauvegardes/ ne doit pas être versionné dans Git : il contient un export complet de la base.
+>>>>>>> 6b31a0a669c36d5e6df708bc767d10d2a1f10070
