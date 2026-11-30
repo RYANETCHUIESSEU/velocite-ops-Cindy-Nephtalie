@@ -61,14 +61,19 @@ vous écrivez au fil des ateliers.
 
 ## Les preuves
 
-A FAIRE (30 novembre) : pour chaque affirmation sur la plateforme, la
-commande qui la prouve. Au minimum :
+Pour chaque affirmation, la commande qui la prouve et ce qu'elle affiche.
+Les commandes se lancent depuis la racine du dépôt, dans PowerShell, avec la
+phrase du state définie : `$env:TF_VAR_phrase_etat = Read-Host "Phrase du state"`.
 
 | Ce qu'on affirme | Commande | Ce qu'on doit voir |
 |---|---|---|
-| La plateforme renaît depuis zéro en une commande | | |
-| Un second passage ne change rien | | |
-| Le durcissement tient sur le cluster | | |
-| Une mise à jour qui casse ne coupe pas le service | | |
-| Le bilan reprend sans dupliquer | | |
-| Les alertes se déclenchent quand il faut | | |
+| La plateforme renaît depuis zéro en une commande | `kind delete cluster --name velocite` puis `./scripts/up.ps1 -Env dev` | Les étapes Cluster, Images, Outils, Environnement, Applications, Bilan quotidien et Tests de fumée se terminent, puis le relevé des durées (environ 12 min à froid) |
+| Un second passage ne change rien | `./scripts/up.ps1 -Env dev -SansImages -Controle` | `No changes. Your infrastructure matches the configuration.` sur chaque couche, puis le contrôle d'idempotence terminé sans erreur |
+| Le durcissement tient sur le cluster | `./scripts/smoke.ps1 -Env dev -Strict` | 12 lignes OK (TLS 1.1 refusé, route sans token en 401, pièce d'identité refusée en 403, aucun conteneur en root, Pod Security restricted, PostgreSQL injoignable depuis un pod non autorisé), puis `Tous les contrôles sont passés` |
+| Une mise à jour qui casse ne coupe pas le service | Voir `docs/RUNBOOK.md`, section Retour arrière : `kubectl -n velocite-dev rollout undo deployment/api`, puis `./scripts/smoke.ps1 -Env dev` | Le service répond pendant la mise à jour ratée, le retour arrière remet la version précédente, les tests de fumée repassent OK |
+| Le bilan reprend sans dupliquer | `./scripts/compter-bilan.ps1`, puis `argo -n velocite-dev submit --from workflowtemplate/bilan-quotidien -p date=2026-03-12 --watch`, puis `./scripts/compter-bilan.ps1` | Bilan `Succeeded` (extract, check, aggregate, publish, signaler) et le même nombre de lignes avant et après |
+| Les alertes se déclenchent quand il faut | `./scripts/promtool.ps1 test rules observability/tests/slo_test.yaml`, puis en vrai `kubectl -n velocite-dev scale deployment/api --replicas=0` | `SUCCESS` au test ; en vrai, `BudgetErreurConsommeVite` passe pending puis firing vers 9 minutes ; après `--replicas=1`, elle retombe 4 à 5 minutes plus tard |
+
+Limite assumée : les trois dernières lignes décrivent les ateliers 5 à 9 tels
+que les fiches les définissent. Chaque commande est à relancer avant la
+démonstration pour confirmer ce qu'elle affiche.
